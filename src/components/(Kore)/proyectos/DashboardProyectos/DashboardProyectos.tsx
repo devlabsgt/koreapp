@@ -4,8 +4,8 @@ import { motion, AnimatePresence, animate, useMotionValue, useMotionValueEvent }
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Wrench,
-  Hammer,
+  Monitor,
+  Banknote,
   Plus,
   CirclePlus,
   Download,
@@ -16,8 +16,7 @@ import {
   ArrowLeft,
   ChevronRight,
   ArrowRight,
-  MoveRight,
-  ArrowUpRight,
+  ChevronsRight,
   PieChart as LucidePieChart,
   FolderKanban,
   CircleDollarSign,
@@ -33,10 +32,20 @@ import {
   Clock,
   History,
   CaseSensitive,
+  EllipsisVertical,
+  Ellipsis,
+  Loader,
+  LoaderCircle,
+  CircleCheck,
+  CheckCheck,
+  Pause,
+  CirclePause,
+  Pencil,
+  PenLine,
 } from "lucide";
+import { RefreshCw } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   BarChart,
   Bar,
@@ -50,14 +59,31 @@ import {
   Sector,
   Rectangle,
 } from "recharts";
-import { useProyectos } from "@/components/(Kore)/proyectos/lib/hooks";
-import { getProyectoVerPath, ESTADO_PROYECTO_CHART_COLOR, getEstadoProyectoBadgeClass } from "@/components/(Kore)/proyectos/lib/helpers";
-import { ESTADOS_PROYECTO, normalizeEstadoProyecto, Proyecto } from "@/components/(Kore)/proyectos/lib/zod";
+import { useProyectos, useUpdateProyecto } from "@/components/(Kore)/proyectos/lib/hooks";
+import { getProyectoEditarPath, getProyectoVerPath, ESTADO_PROYECTO_CHART_COLOR, getEstadoProyectoBadgeClass, getEstadoProyectoMenuItemClass } from "@/components/(Kore)/proyectos/lib/helpers";
+import {
+  ESTADOS_PROYECTO,
+  normalizeEstadoProyecto,
+  Proyecto,
+  ProyectoFormValues,
+  type EstadoProyecto,
+} from "@/components/(Kore)/proyectos/lib/zod";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import QRProyecto from "../QRProyecto/QRProyecto";
 import { RangeDateSegmentInput } from "./RangeDateSegmentInput";
 import { useUserContext } from "@/components/(base)/providers/UserProvider";
+import { RippleButton } from "@/components/ui/ripple-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 
 // TypeScript declaration for the Lordicon web component
@@ -175,6 +201,37 @@ const ESTADO_PIE_MOTION = {
 const ESTADO_TABLE_BADGE_CLASS =
   "inline-flex w-[7rem] items-center justify-center px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border";
 
+function ProyectoEstadoBadge({
+  estado,
+  className,
+}: {
+  estado: string;
+  className?: string;
+}) {
+  const normalized = normalizeEstadoProyecto(estado);
+
+  return (
+    <span className="inline-flex overflow-hidden">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={normalized}
+          initial={{ opacity: 0, y: 8, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8, scale: 0.9 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className={cn(
+            "inline-flex items-center rounded border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider",
+            getEstadoProyectoBadgeClass(estado),
+            className,
+          )}
+        >
+          {normalized}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
 const ROW_HOVER_TEXT_CLASS =
   "text-black dark:text-white transition-colors group-hover:text-celeste-kore";
 const ROW_ACCENT_CLASS = "text-celeste-kore transition-colors group-hover:text-celeste-kore";
@@ -199,8 +256,30 @@ function EstadoPieSector({
   return <Sector {...props} outerRadius={outerRadius} cornerRadius={cornerRadius} />;
 }
 
-const PROYECTOS_ACTION_BTN_CLASS =
-  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-celeste-kore px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-white transition-all hover:bg-celeste-kore/90 sm:flex-none sm:px-4 sm:py-2 sm:text-[10px]";
+const PROYECTOS_RIPPLE_BTN_CLASS =
+  "gap-2 leading-none text-foreground transition-colors duration-200 hover:border-celeste-kore hover:bg-celeste-kore/10 hover:text-celeste-kore";
+
+const PROYECTOS_RIPPLE_COLOR = "#B7494E";
+
+const PROYECTOS_TABLE_SHELL_CLASS =
+  "min-w-0 overflow-hidden rounded-2xl border border-zinc-200/40 bg-gradient-to-br from-white/30 to-white/10 shadow-none backdrop-blur-xl dark:border-zinc-700/40 dark:from-zinc-900/35 dark:to-zinc-900/15 dark:shadow-2xl dark:shadow-black/20";
+
+const PROYECTOS_TABLE_HEAD_CLASS =
+  "border-b border-zinc-200/40 bg-zinc-200/25 dark:border-zinc-700/40 dark:bg-zinc-800/20";
+
+const PROYECTOS_TABLE_ROW_EVEN_CLASS = "bg-zinc-100/20 dark:bg-zinc-800/10";
+const PROYECTOS_TABLE_ROW_ODD_CLASS = "bg-transparent";
+const PROYECTOS_TABLE_ROW_HOVER_CLASS =
+  "group-hover:bg-zinc-100/35 dark:group-hover:bg-zinc-800/25";
+
+const PROYECTOS_TABLE_SEARCH_CLASS =
+  "h-[34px] w-full rounded-lg border border-zinc-200/50 bg-zinc-100/30 pl-9 pr-3 text-[11px] text-foreground transition-all placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-celeste-kore/40 dark:border-zinc-700/50 dark:bg-zinc-800/30";
+
+const PROYECTOS_TABLE_FOOTER_CLASS =
+  "flex items-center justify-center gap-2 border-t border-zinc-200/40 bg-zinc-100/20 px-5 py-2 dark:border-zinc-700/40 dark:bg-zinc-800/15";
+
+const PROYECTOS_MOBILE_CARD_CLASS =
+  "flex flex-col gap-2 rounded-xl border border-zinc-200/50 bg-zinc-100/25 px-2.5 py-2.5 dark:border-zinc-700/50 dark:bg-zinc-800/20";
 
 const PROYECTO_SORT_OPTIONS = [
   { value: "newest", label: "Más reciente", shortLabel: "Reciente", icon: ArrowDownWideNarrow, iconActive: Clock },
@@ -211,9 +290,18 @@ const PROYECTO_SORT_OPTIONS = [
 
 const PROYECTO_SORT_CONTROL_WIDTH_CLASS = "w-[3.25rem] sm:w-[3.5rem]";
 
+function ProyectosDashboardLoading() {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 py-16 text-muted-foreground">
+      <RefreshCw size={32} className="animate-spin text-celeste-kore" />
+      <p className="text-sm font-bold uppercase tracking-widest">Cargando</p>
+    </div>
+  );
+}
+
 type ProyectoSort = (typeof PROYECTO_SORT_OPTIONS)[number]["value"];
 
-type LucideIconData = typeof Wrench;
+type LucideIconData = typeof Monitor;
 
 const GT_MONTH_ABBR = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"] as const;
 
@@ -251,6 +339,320 @@ function ProyectoTableFecha({ dateStr }: { dateStr: string | null | undefined })
       <span className={cn("font-black", ROW_ACCENT_CLASS)}>{month}</span>
       {year}
     </p>
+  );
+}
+
+const PROYECTO_ROW_MENU_CONTENT_CLASS =
+  "z-[200] w-44 max-w-[calc(100vw-1.5rem)] rounded-xl border border-zinc-200 bg-white p-1 opacity-100 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 [&_[data-slot=dropdown-menu-item]]:cursor-pointer [&_[data-slot=dropdown-menu-sub-trigger]]:cursor-pointer";
+
+const PROYECTO_ROW_MENU_ITEM_CLASS =
+  "!cursor-pointer gap-2 rounded-lg px-2 py-2 text-xs font-bold text-foreground hover:!bg-celeste-kore/10 hover:!text-celeste-kore focus:!bg-celeste-kore/10 focus:!text-celeste-kore data-[highlighted]:!bg-celeste-kore/10 data-[highlighted]:!text-celeste-kore data-[state=open]:!bg-celeste-kore/10 data-[state=open]:!text-celeste-kore [&_svg]:!text-current data-[disabled]:!cursor-not-allowed";
+
+const PROYECTO_ESTADO_MENU_ICONS: Record<
+  EstadoProyecto,
+  { icon: LucideIconData; iconActive: LucideIconData }
+> = {
+  "En progreso": { icon: Loader, iconActive: LoaderCircle },
+  Activo: { icon: CircleCheck, iconActive: CheckCheck },
+  "En pausa": { icon: Pause, iconActive: CirclePause },
+};
+
+function MenuMorphIcon({
+  icon,
+  iconActive,
+  className,
+  engaged,
+}: {
+  icon: LucideIconData;
+  iconActive: LucideIconData;
+  className?: string;
+  engaged?: boolean;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const active = engaged !== undefined ? engaged : hovered;
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center"
+      {...(engaged === undefined
+        ? {
+            onMouseEnter: () => setHovered(true),
+            onMouseLeave: () => setHovered(false),
+          }
+        : {})}
+    >
+      <MorphIcon
+        icon={active ? iconActive : icon}
+        size={14}
+        strokeWidth={2}
+        spring="snappy"
+        className={className}
+      />
+    </span>
+  );
+}
+
+function ProyectosActionsMenu({
+  onExportPdf,
+  onMantenimiento,
+  onNuevo,
+  hasPendingMaintenance,
+  className,
+}: {
+  onExportPdf: () => void;
+  onMantenimiento: () => void;
+  onNuevo: () => void;
+  hasPendingMaintenance: boolean;
+  className?: string;
+}) {
+  const [menuHovered, setMenuHovered] = useState(false);
+  const [exportHovered, setExportHovered] = useState(false);
+  const [mantenimientoHovered, setMantenimientoHovered] = useState(false);
+  const [nuevoHovered, setNuevoHovered] = useState(false);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onMouseEnter={() => setMenuHovered(true)}
+          onMouseLeave={() => setMenuHovered(false)}
+          className={cn(
+            "relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 border-celeste-kore/60 text-celeste-kore transition-colors hover:bg-celeste-kore/10",
+            className,
+          )}
+          aria-label="Acciones de proyectos"
+        >
+          <DashboardMorphIcon
+            icon={EllipsisVertical}
+            iconActive={Ellipsis}
+            size={16}
+            strokeWidth={2}
+            className="text-celeste-kore"
+            engaged={menuHovered}
+          />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className={PROYECTO_ROW_MENU_CONTENT_CLASS}>
+        <DropdownMenuItem
+          onClick={onNuevo}
+          onMouseEnter={() => setNuevoHovered(true)}
+          onMouseLeave={() => setNuevoHovered(false)}
+          className={PROYECTO_ROW_MENU_ITEM_CLASS}
+        >
+          <MenuMorphIcon
+            icon={Plus}
+            iconActive={CirclePlus}
+            className="text-current"
+            engaged={nuevoHovered}
+          />
+          Nuevo
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={onMantenimiento}
+          onMouseEnter={() => setMantenimientoHovered(true)}
+          onMouseLeave={() => setMantenimientoHovered(false)}
+          className={cn(PROYECTO_ROW_MENU_ITEM_CLASS, "relative")}
+        >
+          <MenuMorphIcon
+            icon={Monitor}
+            iconActive={Banknote}
+            className="text-current"
+            engaged={mantenimientoHovered}
+          />
+          <span className="flex-1">Mantenimiento</span>
+          {hasPendingMaintenance ? (
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-yellow-400" />
+          ) : null}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={onExportPdf}
+          onMouseEnter={() => setExportHovered(true)}
+          onMouseLeave={() => setExportHovered(false)}
+          className={PROYECTO_ROW_MENU_ITEM_CLASS}
+        >
+          <MenuMorphIcon
+            icon={Download}
+            iconActive={FileDown}
+            className="text-current"
+            engaged={exportHovered}
+          />
+          Exportar PDF
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ProyectoEstadoMenuItems({
+  currentEstado,
+  isUpdating,
+  onEstadoChange,
+}: {
+  currentEstado: EstadoProyecto;
+  isUpdating: boolean;
+  onEstadoChange: (estado: EstadoProyecto) => void;
+}) {
+  return ESTADOS_PROYECTO.map((estado) => {
+    const estadoIcons = PROYECTO_ESTADO_MENU_ICONS[estado];
+    const isCurrent = currentEstado === estado;
+
+    return (
+      <EstadoMenuItem
+        key={estado}
+        estado={estado}
+        icon={estadoIcons.icon}
+        iconActive={estadoIcons.iconActive}
+        disabled={isUpdating || isCurrent}
+        isCurrent={isCurrent}
+        onSelect={() => onEstadoChange(estado)}
+      />
+    );
+  });
+}
+
+function EditarProyectoMenuItem({ proyecto }: { proyecto: Proyecto }) {
+  const router = useRouter();
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <DropdownMenuItem
+      onClick={() => router.push(getProyectoEditarPath(proyecto))}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className={PROYECTO_ROW_MENU_ITEM_CLASS}
+    >
+      <MenuMorphIcon
+        icon={Pencil}
+        iconActive={PenLine}
+        className="text-current"
+        engaged={hovered}
+      />
+      Editar
+    </DropdownMenuItem>
+  );
+}
+
+function ProyectoTableRowMenu({
+  proyecto,
+  isUpdating,
+  onEstadoChange,
+  inlineEstadoMenu = false,
+}: {
+  proyecto: Proyecto;
+  isUpdating: boolean;
+  onEstadoChange: (estado: EstadoProyecto) => void;
+  inlineEstadoMenu?: boolean;
+}) {
+  const [menuHovered, setMenuHovered] = useState(false);
+  const [estadoSubHovered, setEstadoSubHovered] = useState(false);
+  const currentEstado = normalizeEstadoProyecto(proyecto.estado);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={(event) => event.stopPropagation()}
+          onMouseEnter={() => setMenuHovered(true)}
+          onMouseLeave={() => setMenuHovered(false)}
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-2 border-celeste-kore/60 text-celeste-kore transition-colors hover:bg-celeste-kore/10"
+          aria-label={`Opciones de ${proyecto.nombre}`}
+        >
+          <DashboardMorphIcon
+            icon={EllipsisVertical}
+            iconActive={Ellipsis}
+            size={16}
+            strokeWidth={2}
+            className="text-celeste-kore"
+            engaged={menuHovered}
+          />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        side="bottom"
+        className={PROYECTO_ROW_MENU_CONTENT_CLASS}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {inlineEstadoMenu ? (
+          <>
+            <DropdownMenuLabel className="px-2 py-1 text-[10px] font-bold text-muted-foreground">
+              Cambiar estado
+            </DropdownMenuLabel>
+            <ProyectoEstadoMenuItems
+              currentEstado={currentEstado}
+              isUpdating={isUpdating}
+              onEstadoChange={onEstadoChange}
+            />
+          </>
+        ) : (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger
+              className={PROYECTO_ROW_MENU_ITEM_CLASS}
+              onMouseEnter={() => setEstadoSubHovered(true)}
+              onMouseLeave={() => setEstadoSubHovered(false)}
+            >
+              <MenuMorphIcon
+                icon={FolderKanban}
+                iconActive={LucidePieChart}
+                className="text-current"
+                engaged={estadoSubHovered}
+              />
+              Cambiar estado
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent
+              side="bottom"
+              align="start"
+              className={PROYECTO_ROW_MENU_CONTENT_CLASS}
+            >
+              <ProyectoEstadoMenuItems
+                currentEstado={currentEstado}
+                isUpdating={isUpdating}
+                onEstadoChange={onEstadoChange}
+              />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+        <EditarProyectoMenuItem proyecto={proyecto} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function EstadoMenuItem({
+  estado,
+  icon,
+  iconActive,
+  disabled,
+  isCurrent,
+  onSelect,
+}: {
+  estado: EstadoProyecto;
+  icon: LucideIconData;
+  iconActive: LucideIconData;
+  disabled: boolean;
+  isCurrent: boolean;
+  onSelect: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      onClick={onSelect}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className={getEstadoProyectoMenuItemClass(estado, { isCurrent })}
+    >
+      <MenuMorphIcon
+        icon={icon}
+        iconActive={iconActive}
+        className="text-current"
+        engaged={hovered}
+      />
+      {estado}
+    </DropdownMenuItem>
   );
 }
 
@@ -299,6 +701,8 @@ export default function DashboardProyectos() {
   const router = useRouter();
   const { effectiveRole } = useUserContext();
   const isAdmin = ["super", "admin"].includes(effectiveRole);
+
+  const updateProyectoMutation = useUpdateProyecto();
 
   useEffect(() => {
     if (!["super", "admin", "proyectos"].includes(effectiveRole)) {
@@ -792,78 +1196,93 @@ export default function DashboardProyectos() {
     setSortBy(nextSort.value);
   };
 
+  const handleEstadoChange = (proyecto: Proyecto, estado: EstadoProyecto) => {
+    updateProyectoMutation.mutate({
+      id: proyecto.id,
+      data: { estado } as ProyectoFormValues,
+    });
+  };
+
   return (
-    <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-4 px-2 pb-8 pt-4 text-foreground sm:gap-6 md:px-6 md:pt-6">
+    <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-4 px-0 pb-8 pt-4 text-foreground sm:gap-6 md:px-6 md:pt-6">
       {/* Decorative Background Glows */}
       <div className="absolute top-[-10%] left-[-5%] w-[40%] h-[40%] bg-celeste-kore/10 rounded-full blur-[120px] pointer-events-none -z-10 animate-pulse" />
       <div className="absolute bottom-[10%] right-[-5%] w-[30%] h-[30%] bg-azul-kore/5 rounded-full blur-[100px] pointer-events-none -z-10" />
 
-      {/* HEADER SECTION */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="mt-0.5 text-xl font-black leading-none tracking-tight sm:mt-1 sm:text-4xl">
-            GESTIÓN DE <span className="text-celeste-kore">PROYECTOS</span>
-          </h1>
-        </div>
-      </div>
-
+      {loading ? (
+        <ProyectosDashboardLoading />
+      ) : (
+        <>
       {/* ========== ADMIN VIEW: Summary Cards + Charts + Full Table ========== */}
       {isAdmin && (
         <>
           {/* TABLE SECTION - Admin only (Rendered FIRST) */}
-          <div className="min-w-0 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900/90 backdrop-blur-xl shadow-none dark:shadow-2xl dark:shadow-black/20">
+          <div className={PROYECTOS_TABLE_SHELL_CLASS}>
             <div className="px-5 py-3.5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 className="text-base font-black uppercase leading-none tracking-wider text-celeste-kore sm:text-xl">
-                    Lista de Proyectos
-                  </h3>
-                  <p className="text-[11px] font-bold leading-none whitespace-nowrap text-white">
-                    Total: {filteredProyectos.length}
-                  </p>
+                <div className="flex min-w-0 items-center justify-between gap-2 lg:justify-start">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 className="text-base font-black uppercase leading-none tracking-wider text-celeste-kore sm:text-xl">
+                      Lista de Proyectos
+                    </h3>
+                    <p className="text-[11px] font-bold leading-none whitespace-nowrap text-white">
+                      Total: {filteredProyectos.length}
+                    </p>
+                  </div>
+                  <ProyectosActionsMenu
+                    className="lg:hidden"
+                    onExportPdf={exportarPDF}
+                    onMantenimiento={() => router.push("/kore/proyectos/mantenimiento")}
+                    onNuevo={() => router.push("/kore/proyectos/nuevo")}
+                    hasPendingMaintenance={hasPendingMaintenance}
+                  />
                 </div>
-                <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
-                  <button
+                <div className="hidden min-w-0 flex-row gap-2 lg:flex">
+                  <RippleButton
                     type="button"
+                    rippleColor={PROYECTOS_RIPPLE_COLOR}
                     onClick={exportarPDF}
                     onMouseEnter={() => setExportHovered(true)}
                     onMouseLeave={() => setExportHovered(false)}
-                    className={`min-w-0 ${PROYECTOS_ACTION_BTN_CLASS}`}
+                    className={PROYECTOS_RIPPLE_BTN_CLASS}
                   >
-                    <span className="truncate">EXPORTAR PDF</span>
+                    Exportar PDF
                     <DashboardMorphIcon
                       icon={Download}
                       iconActive={FileDown}
-                      size={16}
-                      className="text-white"
+                      size={14}
+                      className="text-current"
                       engaged={exportHovered}
                     />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/kore/proyectos/mantenimiento")}
-                    onMouseEnter={() => setMantenimientoHovered(true)}
-                    onMouseLeave={() => setMantenimientoHovered(false)}
-                    className={`relative min-w-0 ${PROYECTOS_ACTION_BTN_CLASS}`}
-                  >
-                    <span className="truncate">MANTENIMIENTO</span>
-                    <DashboardMorphIcon
-                      icon={Wrench}
-                      iconActive={Hammer}
-                      size={16}
-                      className="text-white"
-                      engaged={mantenimientoHovered}
-                    />
+                  </RippleButton>
+                  <div className="relative">
+                    <RippleButton
+                      type="button"
+                      rippleColor={PROYECTOS_RIPPLE_COLOR}
+                      onClick={() => router.push("/kore/proyectos/mantenimiento")}
+                      onMouseEnter={() => setMantenimientoHovered(true)}
+                      onMouseLeave={() => setMantenimientoHovered(false)}
+                      className={PROYECTOS_RIPPLE_BTN_CLASS}
+                    >
+                      Mantenimiento
+                      <DashboardMorphIcon
+                        icon={Monitor}
+                        iconActive={Banknote}
+                        size={14}
+                        className="text-current"
+                        engaged={mantenimientoHovered}
+                      />
+                    </RippleButton>
                     {hasPendingMaintenance ? (
-                      <span className="absolute -top-1 -right-1 h-3.5 w-3.5 animate-pulse rounded-full border-2 border-background bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.8)]" />
+                      <span className="absolute -top-1 -right-1 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-background bg-yellow-400" />
                     ) : null}
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="px-5 py-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex flex-row items-center gap-2">
                 <div
                   className="relative min-w-0 flex-1"
                   onMouseEnter={() => setSearchHovered(true)}
@@ -874,7 +1293,7 @@ export default function DashboardProyectos() {
                     iconActive={ScanSearch}
                     size={16}
                     className="text-muted-foreground"
-                    wrapperClassName="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                    wrapperClassName="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
                     engaged={searchHovered}
                   />
                   <input
@@ -882,26 +1301,27 @@ export default function DashboardProyectos() {
                     placeholder="Buscar por proyecto o cliente..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-100 pl-10 pr-4 text-sm text-foreground transition-all placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-celeste-kore/40 dark:border-zinc-700 dark:bg-zinc-800/80"
+                    className={PROYECTOS_TABLE_SEARCH_CLASS}
                   />
                 </div>
-                <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
-                  <button
+                <div className="flex shrink-0 items-center gap-2">
+                  <RippleButton
                     type="button"
+                    rippleColor={PROYECTOS_RIPPLE_COLOR}
                     onClick={() => router.push("/kore/proyectos/nuevo")}
                     onMouseEnter={() => setNuevoHovered(true)}
                     onMouseLeave={() => setNuevoHovered(false)}
-                    className={`flex-1 sm:flex-none ${PROYECTOS_ACTION_BTN_CLASS}`}
+                    className={cn(PROYECTOS_RIPPLE_BTN_CLASS, "hidden lg:flex")}
                   >
-                    <span>NUEVO</span>
+                    Nuevo
                     <DashboardMorphIcon
                       icon={Plus}
                       iconActive={CirclePlus}
-                      size={16}
-                      className="text-white"
+                      size={14}
+                      className="text-current"
                       engaged={nuevoHovered}
                     />
-                  </button>
+                  </RippleButton>
                   <button
                     type="button"
                     onClick={cycleSort}
@@ -929,19 +1349,7 @@ export default function DashboardProyectos() {
               </div>
             </div>
 
-            {loading ? (
-              <div className="space-y-4 py-8 px-5">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center space-x-4 p-4 border border-zinc-200 dark:border-zinc-800 rounded-2xl">
-                    <Skeleton className="h-12 w-12 rounded-full" />
-                    <div className="space-y-2 flex-1">
-                      <Skeleton className="h-4 w-[250px]" />
-                      <Skeleton className="h-4 w-[200px]" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : filteredProyectos.length === 0 ? (
+            {filteredProyectos.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground border-t border-zinc-200 dark:border-zinc-700/80">
                 <p className="text-sm">No se encontraron proyectos.</p>
               </div>
@@ -950,17 +1358,19 @@ export default function DashboardProyectos() {
                 <div className="hidden overflow-x-auto border-t border-zinc-200 dark:border-zinc-700/80 lg:block">
                     <table className="w-full table-fixed border-collapse text-left text-xs">
                       <colgroup>
+                        <col className="w-[3%]" />
                         <col className="w-[8%]" />
-                        <col className="w-[16%]" />
-                        <col className="w-[18%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[17%]" />
                         <col className="w-[10%]" />
                         <col className="w-[10%]" />
                         <col className="w-[10%]" />
                         <col className="w-[10%]" />
-                        <col className="w-[8%]" />
+                        <col className="w-[7%]" />
                       </colgroup>
-                      <thead className="bg-zinc-200/70 dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700/80">
+                      <thead className={PROYECTOS_TABLE_HEAD_CLASS}>
                         <tr className="text-[9px] text-celeste-kore uppercase tracking-widest">
+                          <th className="whitespace-nowrap px-2 py-3 font-black" aria-label="Opciones" />
                           <th className="whitespace-nowrap px-3 py-3 font-black">Código</th>
                           <th className="whitespace-nowrap px-3 py-3 font-black">Proyecto</th>
                           <th className="whitespace-nowrap px-3 py-3 font-black">Cliente</th>
@@ -977,9 +1387,9 @@ export default function DashboardProyectos() {
                           const rowEngaged = hoveredRowId === p.id;
                           const rowBg =
                             rowIdx % 2 === 1
-                              ? "bg-zinc-100/40 dark:bg-zinc-800/25"
-                              : "bg-zinc-50 dark:bg-zinc-900";
-                          const rowHoverBg = "group-hover:bg-zinc-100 dark:group-hover:bg-zinc-800/60";
+                              ? PROYECTOS_TABLE_ROW_EVEN_CLASS
+                              : PROYECTOS_TABLE_ROW_ODD_CLASS;
+                          const rowHoverBg = PROYECTOS_TABLE_ROW_HOVER_CLASS;
                           const cellBg = `${rowBg} ${rowHoverBg}`;
 
                           return (
@@ -993,6 +1403,16 @@ export default function DashboardProyectos() {
                               }}
                               className={`group border-b border-zinc-200/80 dark:border-zinc-700/50 last:border-0 cursor-pointer transition-colors ${cellBg}`}
                             >
+                              <td
+                                className={`px-1 py-3 ${cellBg}`}
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <ProyectoTableRowMenu
+                                  proyecto={p}
+                                  isUpdating={updateProyectoMutation.isPending}
+                                  onEstadoChange={(estado) => handleEstadoChange(p, estado)}
+                                />
+                              </td>
                               <td className={`whitespace-nowrap px-3 py-3 font-mono text-[10px] ${cellBg}`}>
                                 <span className={cn("font-black", ROW_ACCENT_CLASS)}>{getCode(p.id)}</span>
                               </td>
@@ -1011,15 +1431,13 @@ export default function DashboardProyectos() {
                                 <ProyectoTableFecha dateStr={p.fecha_entrega} />
                               </td>
                               <td className={`px-3 py-3 text-center ${cellBg}`}>
-                                <span
+                                <ProyectoEstadoBadge
+                                  estado={p.estado}
                                   className={cn(
                                     ESTADO_TABLE_BADGE_CLASS,
-                                    getEstadoProyectoBadgeClass(p.estado),
                                     "group-hover:border-celeste-kore/25 group-hover:bg-celeste-kore/10 group-hover:text-celeste-kore",
                                   )}
-                                >
-                                  {normalizeEstadoProyecto(p.estado)}
-                                </span>
+                                />
                               </td>
                               <td className={`whitespace-nowrap px-3 py-3 text-right ${cellBg}`}>
                                 <p className={cn("font-black", ROW_HOVER_TEXT_CLASS)}>
@@ -1030,18 +1448,17 @@ export default function DashboardProyectos() {
                               <td className={`whitespace-nowrap px-3 py-3 text-right ${cellBg}`}>
                                 <span
                                   className={cn(
-                                    "inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] transition-transform duration-300",
-                                    ROW_ACCENT_CLASS,
-                                    rowEngaged ? "translate-x-1" : "",
+                                    "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border-2 border-celeste-kore/60 px-1.5 text-celeste-kore transition-colors",
+                                    rowEngaged ? "bg-celeste-kore/10" : "",
                                   )}
+                                  aria-label="Ver detalle"
                                 >
-                                  Entrar
                                   <DashboardMorphIcon
-                                    icon={MoveRight}
-                                    iconActive={ArrowUpRight}
-                                    size={14}
+                                    icon={ChevronRight}
+                                    iconActive={ChevronsRight}
+                                    size={15}
                                     strokeWidth={2.5}
-                                    className={ROW_ACCENT_CLASS}
+                                    className="text-celeste-kore"
                                     engaged={rowEngaged}
                                   />
                                 </span>
@@ -1052,11 +1469,14 @@ export default function DashboardProyectos() {
                         {emptyRowsCount > 0 && Array.from({ length: emptyRowsCount }).map((_, idx) => {
                           const emptyRowBg =
                             (paginatedProyectos.length + idx) % 2 === 1
-                              ? "bg-zinc-100/40 dark:bg-zinc-800/25"
-                              : "bg-zinc-50 dark:bg-zinc-900";
+                              ? PROYECTOS_TABLE_ROW_EVEN_CLASS
+                              : PROYECTOS_TABLE_ROW_ODD_CLASS;
 
                           return (
                             <tr key={`empty-${idx}`} className="opacity-0 pointer-events-none select-none">
+                              <td className={`px-1 py-3 ${emptyRowBg}`}>
+                                <span>&nbsp;</span>
+                              </td>
                               <td className={`whitespace-nowrap px-3 py-3 ${emptyRowBg}`}>
                                 <span>&nbsp;</span>
                               </td>
@@ -1074,34 +1494,75 @@ export default function DashboardProyectos() {
                     </table>
                   </div>
 
-                <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 p-5 dark:border-zinc-700/80 lg:hidden">
-                    {paginatedProyectos.map((p) => (
+                <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 px-3 py-4 dark:border-zinc-700/80 lg:hidden">
+                    {paginatedProyectos.map((p) => {
+                      const precio = Number(p.precio) || 0;
+                      const cardDetailEngaged = hoveredRowId === p.id;
+
+                      return (
                       <div
                         key={p.id}
-                        className="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/60 p-3 flex flex-col gap-2 hover:border-celeste-kore/40 transition-all cursor-pointer group"
-                        onClick={() => {
-                          sessionStorage.setItem('selectedProyectoId', p.id);
-                          router.push(getProyectoVerPath(p));
-                        }}
+                        className={PROYECTOS_MOBILE_CARD_CLASS}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <h4 className="font-bold text-sm text-foreground group-hover:text-celeste-kore transition-colors line-clamp-2">{p.nombre}</h4>
-                          <span className="font-bold text-[10px] font-mono text-celeste-kore bg-celeste-kore/10 px-1.5 py-0.5 rounded border border-celeste-kore/20 shrink-0">{getCode(p.id)}</span>
+                          <h4 className="font-bold text-sm text-foreground line-clamp-2">{p.nombre}</h4>
+                          <span className={cn("shrink-0 font-mono text-[10px] font-black", ROW_ACCENT_CLASS)}>
+                            {getCode(p.id)}
+                          </span>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          Cliente: <span className="font-semibold text-foreground">{p.cliente_nombre || 'Sin cliente'}</span>
-                        </p>
-                        <div className="flex items-center justify-between gap-2 mt-auto pt-1">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${getEstadoProyectoBadgeClass(p.estado)}`}>
-                            {normalizeEstadoProyecto(p.estado)}
+                          Cliente:{" "}
+                          <span className={cn("font-semibold", ROW_ACCENT_CLASS)}>
+                            {p.cliente_nombre || "Sin cliente"}
                           </span>
-                          <span className="text-xs font-black text-celeste-kore">Q{Number(p.precio || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                        </p>
+                        <p className={cn("text-right text-xs font-black", ROW_HOVER_TEXT_CLASS)}>
+                          <span className={ROW_ACCENT_CLASS}>Q </span>
+                          {precio.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        </p>
+                        <div
+                          className="flex items-center gap-2 border-t border-zinc-200/80 pt-2 dark:border-zinc-700/50"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <ProyectoTableRowMenu
+                            proyecto={p}
+                            isUpdating={updateProyectoMutation.isPending}
+                            onEstadoChange={(estado) => handleEstadoChange(p, estado)}
+                            inlineEstadoMenu
+                          />
+                          <div className="flex min-w-0 flex-1 justify-center">
+                            <ProyectoEstadoBadge estado={p.estado} />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sessionStorage.setItem("selectedProyectoId", p.id);
+                              router.push(getProyectoVerPath(p));
+                            }}
+                            onMouseEnter={() => setHoveredRowId(p.id)}
+                            onMouseLeave={() => setHoveredRowId(null)}
+                            className={cn(
+                              "inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg border-2 border-celeste-kore/60 px-1.5 text-celeste-kore transition-colors",
+                              cardDetailEngaged ? "bg-celeste-kore/10" : "",
+                            )}
+                            aria-label="Ver detalle"
+                          >
+                            <DashboardMorphIcon
+                              icon={ChevronRight}
+                              iconActive={ChevronsRight}
+                              size={15}
+                              strokeWidth={2.5}
+                              className="text-celeste-kore"
+                              engaged={cardDetailEngaged}
+                            />
+                          </button>
                         </div>
                       </div>
-                    ))}
+                    );
+                    })}
                   </div>
 
-                <div className="flex items-center justify-center gap-2 border-t border-zinc-200 bg-zinc-100/60 px-5 py-2 dark:border-zinc-700/80 dark:bg-zinc-800/40">
+                <div className={PROYECTOS_TABLE_FOOTER_CLASS}>
                     <button
                       type="button"
                       disabled={currentPage === 1}
@@ -1333,7 +1794,7 @@ export default function DashboardProyectos() {
             >
 
               <div className="mb-4 flex shrink-0 min-w-0 flex-col gap-3 overflow-visible lg:gap-2">
-                <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                     <DashboardMorphIcon
                       icon={CircleDollarSign}
@@ -1348,7 +1809,7 @@ export default function DashboardProyectos() {
                     </h3>
                   </div>
 
-                  <div className="relative flex shrink-0 items-center rounded-full border border-border/30 bg-muted/30 p-1">
+                  <div className="relative flex w-full shrink-0 items-center justify-center rounded-full border border-border/30 bg-muted/30 p-1 sm:w-auto sm:justify-start">
                     {(["MES", "AÑO", "RANGO"] as const).map((tab) => {
                       const isActive = chartTab === tab;
                       return (
@@ -1730,19 +2191,7 @@ export default function DashboardProyectos() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="space-y-3 pt-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center space-x-4 p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-                  <Skeleton className="h-10 w-10 rounded-md" />
-                  <div className="space-y-2 flex-1">
-                    <Skeleton className="h-4 w-[200px]" />
-                    <Skeleton className="h-3 w-[150px]" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : proyectosConFecha.length === 0 ? (
+          {proyectosConFecha.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground border-t border-border/30">
               <p className="text-sm">No hay fechas de entrega programadas.</p>
             </div>
@@ -1798,6 +2247,8 @@ export default function DashboardProyectos() {
         onClose={() => setQrProyecto(null)}
         onSuccess={refetch}
       />
+        </>
+      )}
     </div>
   );
 }

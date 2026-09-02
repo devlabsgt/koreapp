@@ -4,6 +4,7 @@ import {
   type EstadoProyecto,
   type Proyecto,
 } from "@/components/(Kore)/proyectos/lib/zod";
+import { cn } from "@/lib/utils";
 
 export { ESTADOS_PROYECTO, normalizeEstadoProyecto };
 export type { EstadoProyecto };
@@ -23,6 +24,39 @@ export function getEstadoProyectoBadgeClass(estado: string): string {
     return "bg-green-500/10 text-green-600 border-green-500/25 dark:text-green-400";
   }
   return "bg-celeste-kore/10 text-celeste-kore border-celeste-kore/20";
+}
+
+const ESTADO_MENU_ITEM_BASE =
+  "!cursor-pointer gap-2 rounded-lg px-2 py-2 text-xs font-bold text-foreground [&_svg]:!text-current data-[disabled]:!cursor-not-allowed data-[disabled]:!opacity-50";
+
+export function getEstadoProyectoMenuItemClass(
+  estado: string,
+  options?: { isCurrent?: boolean },
+): string {
+  const normalized = normalizeEstadoProyecto(estado);
+  const isCurrent = options?.isCurrent ?? false;
+
+  if (normalized === "En progreso") {
+    return cn(
+      ESTADO_MENU_ITEM_BASE,
+      "hover:!bg-amber-500/10 hover:!text-amber-600 focus:!bg-amber-500/10 focus:!text-amber-600 data-[highlighted]:!bg-amber-500/10 data-[highlighted]:!text-amber-600 dark:hover:!text-amber-400 dark:focus:!text-amber-400 dark:data-[highlighted]:!text-amber-400",
+      isCurrent && "text-amber-600 dark:text-amber-400",
+    );
+  }
+
+  if (normalized === "Activo") {
+    return cn(
+      ESTADO_MENU_ITEM_BASE,
+      "hover:!bg-green-500/10 hover:!text-green-600 focus:!bg-green-500/10 focus:!text-green-600 data-[highlighted]:!bg-green-500/10 data-[highlighted]:!text-green-600 dark:hover:!text-green-400 dark:focus:!text-green-400 dark:data-[highlighted]:!text-green-400",
+      isCurrent && "text-green-600 dark:text-green-400",
+    );
+  }
+
+  return cn(
+    ESTADO_MENU_ITEM_BASE,
+    "hover:!bg-celeste-kore/10 hover:!text-celeste-kore focus:!bg-celeste-kore/10 focus:!text-celeste-kore data-[highlighted]:!bg-celeste-kore/10 data-[highlighted]:!text-celeste-kore",
+    isCurrent && "text-celeste-kore",
+  );
 }
 
 export function getProyectoCode(id: string): string {

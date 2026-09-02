@@ -85,6 +85,17 @@
   --animate-aurora: aurora 8s ease-in-out infinite alternate;
   --animate-marquee: marquee var(--duration, 40s) linear infinite;
   --animate-marquee-vertical: marquee-vertical var(--duration, 40s) linear infinite;
+  --animate-rippling: rippling var(--duration, 600ms) ease-out;
+
+  @keyframes rippling {
+    0% {
+      opacity: 1;
+    }
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
 
   @keyframes marquee {
     from {
@@ -177,6 +188,14 @@
       font-size: 14px !important;
       letter-spacing: 0.1em;
     }
+  }
+
+  button.ripple-button {
+    font-size: 11px !important;
+  }
+
+  button.ripple-button.ripple-button-md {
+    font-size: 14px !important;
   }
 }
 

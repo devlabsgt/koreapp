@@ -12,23 +12,212 @@ import {
 } from "@/components/(Kore)/proyectos/lib/helpers";
 import {
   useDeleteProyecto,
+  useMantenimientoHistorial,
   useProyectos,
 } from "@/components/(Kore)/proyectos/lib/hooks";
 import {
   DeduccionItemConUsuario,
+  MantenimientoRecord,
   normalizeEstadoProyecto,
   Proyecto,
 } from "@/components/(Kore)/proyectos/lib/zod";
+import { PagoMantenimientoModal } from "@/components/(Kore)/proyectos/forms/PagoMantenimientoModal";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
+import { Pencil, PenLine, QrCode, ScanLine, Trash, Trash2, Plus, CirclePlus, ShieldAlert, AlertTriangle } from "lucide";
 import { ChevronDown, RefreshCw } from "lucide-react";
+import { MorphIcon } from "morphicons/react";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
+import { RippleButton } from "@/components/ui/ripple-button";
+import { cn } from "@/lib/utils";
 import Swal from "sweetalert2";
 
 interface ProyectoDetalleProps {
   proyecto?: Proyecto;
 }
+
+const DETALLE_PANEL_CLASS =
+  "overflow-hidden rounded-2xl border border-zinc-200/50 bg-zinc-50/80 shadow-none backdrop-blur-xl dark:border-zinc-700/50 dark:bg-zinc-800/60";
+
+const DETALLE_SECTION_PAD = "px-5 py-5 sm:px-6 sm:py-6";
+
+function DetalleSectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h2 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+      {children}
+    </h2>
+  );
+}
+
+const MESES_LARGOS = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+function formatDetalleMoney(val: number) {
+  return new Intl.NumberFormat("es-GT", {
+    style: "currency",
+    currency: "GTQ",
+  }).format(val);
+}
+
+function formatDetalleDate(dateStr: string | null | undefined) {
+  if (!dateStr) return "—";
+  const date = new Date(dateStr.split("T")[0] + "T00:00:00");
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("es-GT", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatPeriodoPagado(periodKey: string) {
+  const [year, month] = periodKey.split("-");
+  const idx = Number.parseInt(month, 10) - 1;
+  if (idx >= 0 && idx < 12) return `${MESES_LARGOS[idx]} ${year}`;
+  return periodKey;
+}
+
+function MantenimientosPagadosSection({
+  proyecto,
+  isDeveloper,
+  mant,
+}: {
+  proyecto: Proyecto;
+  isDeveloper: boolean;
+  mant: number;
+}) {
+  const queryClient = useQueryClient();
+  const { data: pagos = [], isLoading } = useMantenimientoHistorial(proyecto.id);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [registrarHovered, setRegistrarHovered] = useState(false);
+
+  const proximaCobro =
+    proyecto.mantenimiento_fecha_cobro ||
+    proyecto.otros_campos?.mantenimiento_fecha_cobro;
+
+  return (
+    <>
+      <div className={DETALLE_SECTION_PAD}>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <DetalleSectionTitle>Mantenimientos pagados</DetalleSectionTitle>
+            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {pagos.length} pago{pagos.length === 1 ? "" : "s"}
+              {mant > 0 ? (
+                <>
+                  {" · "}
+                  Cuota {formatDetalleMoney(mant)}
+                </>
+              ) : null}
+              {proximaCobro ? (
+                <>
+                  {" · "}
+                  Próximo {formatDetalleDate(proximaCobro)}
+                </>
+              ) : null}
+            </p>
+          </div>
+
+          {!isDeveloper ? (
+            <RippleButton
+              type="button"
+              rippleColor={DETALLE_RIPPLE_COLOR}
+              onClick={() => setModalOpen(true)}
+              onMouseEnter={() => setRegistrarHovered(true)}
+              onMouseLeave={() => setRegistrarHovered(false)}
+              className={cn(DETALLE_RIPPLE_BTN_CLASS, "w-full shrink-0 sm:w-auto")}
+            >
+              Registrar pago
+              <MorphIcon
+                icon={registrarHovered ? CirclePlus : Plus}
+                size={14}
+                strokeWidth={2}
+                spring="snappy"
+                className="text-current"
+              />
+            </RippleButton>
+          ) : null}
+        </div>
+
+        {isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-zinc-500">
+            <RefreshCw size={16} className="animate-spin text-celeste-kore" />
+            <span className="text-xs">Cargando pagos…</span>
+          </div>
+        ) : pagos.length === 0 ? (
+          <p className="py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            Sin pagos registrados.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-zinc-200/60 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-700/60 dark:text-zinc-400">
+                  <th className="pb-2 pr-3">Periodo</th>
+                  <th className="pb-2 pr-3">Fecha</th>
+                  <th className="pb-2 pr-3 text-right">Monto</th>
+                  <th className="hidden pb-2 sm:table-cell">Nota</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagos.map((pago: MantenimientoRecord) => (
+                  <tr
+                    key={pago.id}
+                    className="border-b border-zinc-200/40 last:border-0 dark:border-zinc-700/40"
+                  >
+                    <td className="py-2.5 pr-3 font-medium text-zinc-900 dark:text-zinc-100">
+                      {formatPeriodoPagado(pago.periodo_pagado)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-zinc-600 dark:text-zinc-300">
+                      {formatDetalleDate(pago.fecha_pago)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-teal-600 dark:text-teal-400">
+                      {formatDetalleMoney(Number(pago.monto_cobrado) || 0)}
+                    </td>
+                    <td className="hidden max-w-[200px] truncate py-2.5 text-zinc-500 dark:text-zinc-400 sm:table-cell">
+                      {pago.descripcion?.split("|")[0]?.trim() || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {modalOpen ? (
+        <PagoMantenimientoModal
+          proyecto={proyecto}
+          onClose={() => setModalOpen(false)}
+          onSuccess={() => {
+            void queryClient.invalidateQueries({
+              queryKey: ["mantenimiento-historial", proyecto.id],
+            });
+            setModalOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+const DETALLE_RIPPLE_BTN_CLASS =
+  "gap-2 leading-none text-foreground transition-colors duration-200 hover:border-celeste-kore hover:bg-celeste-kore/10 hover:text-celeste-kore";
+
+const DETALLE_RIPPLE_COLOR = "#B7494E";
 
 const DASH_TIPO_STYLE: Record<string, string> = {
   IVA: "bg-amber-500/10 text-amber-400 border-amber-500/25",
@@ -49,91 +238,85 @@ interface DetalleDed {
 
 function DetailDeduccionItem({
   d,
-  forceOpen,
   precio,
 }: {
   d: DetalleDed;
-  forceOpen: boolean;
   precio: number;
 }) {
-  const [open, setOpen] = useState(false);
   const userName = d.usuario_nombre || "";
-  const hasDetails = !!(userName || d.descripcion);
-  const isOpen = forceOpen || open;
   const pillClass =
     DASH_TIPO_STYLE[d.tipo] ||
     "bg-zinc-500/10 text-zinc-400 border-zinc-500/25";
   const valorMonetario = (precio * (Number(d.porcentaje) || 0)) / 100;
 
   return (
-    <div
-      className={`border-b border-zinc-200 dark:border-zinc-800 last:border-0 ${
-        hasDetails ? "cursor-pointer" : ""
-      }`}
-      onClick={() => hasDetails && setOpen((o) => !o)}
-    >
-      <div className="flex items-center gap-2 px-4 py-2.5">
-        <span
-          className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border shrink-0 ${pillClass}`}
-        >
-          {d.tipo}
-        </span>
-        <div className="flex-1" />
-        <div className="flex items-center justify-end shrink-0 w-[120px]">
-          <div className="flex flex-col items-end shrink-0 text-right">
-            <span className="text-sm font-black tabular-nums text-foreground">
+    <div className="border-b border-zinc-200/40 py-1.5 last:border-0 dark:border-zinc-700/40">
+      <div className="flex flex-col gap-0.5 sm:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={cn(
+              "shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide",
+              pillClass,
+            )}
+          >
+            {d.tipo}
+          </span>
+          <div className="shrink-0 text-right text-[10px] tabular-nums">
+            <span className="font-bold text-zinc-900 dark:text-zinc-100">
               Q
               {valorMonetario.toLocaleString("en-US", {
                 minimumFractionDigits: 2,
               })}
             </span>
-            <span className="text-[10px] font-bold text-muted-foreground tabular-nums leading-none mt-0.5">
-              {Number(d.porcentaje)}%
-            </span>
+            <span className="ml-1 text-zinc-500">{Number(d.porcentaje)}%</span>
           </div>
-          {hasDetails ? (
-            <ChevronDown
-              size={12}
-              className={`text-muted-foreground/40 transition-transform duration-200 shrink-0 ml-3 ${
-                isOpen ? "rotate-180" : ""
-              }`}
-            />
-          ) : (
-            <ChevronDown
-              size={12}
-              className="text-transparent shrink-0 pointer-events-none select-none ml-3"
-            />
-          )}
         </div>
+        {userName ? (
+          <p className="text-[9px] font-medium leading-tight text-zinc-700 dark:text-zinc-300">
+            {userName}
+          </p>
+        ) : null}
+        {d.descripcion ? (
+          <p className="text-[9px] leading-tight italic text-zinc-500 dark:text-zinc-400">
+            {d.descripcion}
+          </p>
+        ) : null}
+        {!userName && !d.descripcion ? (
+          <p className="text-[9px] text-zinc-400">—</p>
+        ) : null}
       </div>
 
-      <AnimatePresence initial={false}>
-        {isOpen && hasDetails && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.16 }}
-            className="overflow-hidden"
-          >
-            <div className="px-4 pb-2.5 space-y-0.5 border-t border-zinc-100 dark:border-zinc-800/60">
-              {userName && (
-                <p className="text-[11px] text-foreground/60 pt-1.5">
-                  <span className="font-semibold text-foreground/50">
-                    Asignado a:
-                  </span>{" "}
-                  <span className="font-bold text-sky-500">{userName}</span>
-                </p>
-              )}
-              {d.descripcion && (
-                <p className="text-[11px] text-muted-foreground italic leading-relaxed pt-1.5 break-words">
-                  &ldquo;{d.descripcion}&rdquo;
-                </p>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className="hidden items-center gap-2 sm:grid sm:grid-cols-[auto_1fr_auto]">
+        <span
+          className={cn(
+            "shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
+            pillClass,
+          )}
+        >
+          {d.tipo}
+        </span>
+        <div className="min-w-0 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+          {userName ? (
+            <span className="font-medium text-zinc-700 dark:text-zinc-300">{userName}</span>
+          ) : null}
+          {d.descripcion ? (
+            <span className={cn(userName && "ml-1", "italic")}>
+              {userName ? "· " : ""}
+              {d.descripcion}
+            </span>
+          ) : null}
+          {!userName && !d.descripcion ? <span className="text-zinc-400">—</span> : null}
+        </div>
+        <div className="shrink-0 text-right text-[10px] tabular-nums">
+          <span className="font-bold text-zinc-900 dark:text-zinc-100">
+            Q
+            {valorMonetario.toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+            })}
+          </span>
+          <span className="ml-1 text-zinc-500">{Number(d.porcentaje)}%</span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -142,16 +325,12 @@ function DetailDedListWithToggle({
   deds,
   totalPct,
   precio,
-  mant,
-  restante,
 }: {
   deds: DetalleDed[];
   totalPct: number;
   precio: number;
-  mant: number;
-  restante: number;
 }) {
-  const [allExpanded, setAllExpanded] = useState(false);
+  const [allExpanded, setAllExpanded] = useState(true);
   const totalDeduccionesMonetario = (precio * totalPct) / 100;
 
   const sortedDeds = [...deds].sort((a, b) => {
@@ -179,99 +358,47 @@ function DetailDedListWithToggle({
   });
 
   return (
-    <div className="space-y-3 pt-3.5 border-t border-zinc-200 dark:border-zinc-800/80">
+    <div className="mt-3 border-t border-zinc-200/50 pt-3 dark:border-zinc-700/50">
       <button
         type="button"
         onClick={() => setAllExpanded((v) => !v)}
-        className="w-full flex items-center gap-3 pb-2 text-left hover:opacity-80 transition-opacity"
+        className="flex w-full cursor-pointer items-center gap-2 text-left"
       >
-        <h5 className="text-[11px] font-black uppercase tracking-widest text-foreground/70">
-          Deducibles:
-        </h5>
-        {sortedDeds.length > 0 && (
-          <span className="text-[11px] font-black text-foreground/70">
-            {sortedDeds.length}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-xs font-black px-2 py-1 rounded-lg border text-destructive border-destructive/20 bg-destructive/10">
-            Total de proyecto: Q
-            {totalDeduccionesMonetario.toLocaleString("en-US", {
-              minimumFractionDigits: 2,
-            })}
-          </span>
-          {sortedDeds.length > 0 && (
-            <div className="p-1 rounded-md bg-muted/40 dark:bg-white/10 flex items-center justify-center ml-1">
-              <ChevronDown
-                size={16}
-                strokeWidth={2.5}
-                className={`text-foreground/80 transition-transform duration-200 ${
-                  allExpanded ? "rotate-180" : ""
-                }`}
-              />
-            </div>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+          Deducciones
+        </span>
+        <span className="text-[10px] text-zinc-500">({sortedDeds.length})</span>
+        <span className="ml-auto text-[10px] font-semibold tabular-nums text-celeste-kore">
+          −Q
+          {totalDeduccionesMonetario.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+          })}
+        </span>
+        <ChevronDown
+          size={12}
+          strokeWidth={2.5}
+          className={cn(
+            "shrink-0 text-zinc-500 transition-transform duration-200",
+            allExpanded && "rotate-180",
           )}
-        </div>
+        />
       </button>
 
-      <AnimatePresence mode="popLayout">
-        {sortedDeds.length > 0 && (
+      <AnimatePresence initial={false}>
+        {allExpanded && sortedDeds.length > 0 ? (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="space-y-1.5"
+            transition={{ duration: 0.15 }}
+            className="mt-1.5 overflow-hidden"
           >
             {sortedDeds.map((d, index) => (
-              <DetailDeduccionItem
-                key={index}
-                d={d}
-                forceOpen={allExpanded}
-                precio={precio}
-              />
+              <DetailDeduccionItem key={index} d={d} precio={precio} />
             ))}
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
-
-      <div className="space-y-2 pt-2 text-xs sm:text-sm border-t border-zinc-100 dark:border-zinc-800/60 px-4">
-        <div className="flex justify-between items-center gap-2 py-0.5">
-          <span className="text-zinc-500 dark:text-zinc-400 min-w-0 truncate">
-            Total Deducibles ({totalPct}%):
-          </span>
-          <div className="flex justify-end w-[120px]">
-            <span className="font-bold shrink-0 text-right text-destructive pr-[26px]">
-              Q
-              {totalDeduccionesMonetario.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-              })}
-            </span>
-          </div>
-        </div>
-
-        {mant > 0 && (
-          <div className="flex justify-between items-center gap-2 py-0.5">
-            <span className="text-zinc-500 dark:text-zinc-400 min-w-0 truncate">
-              Mantenimiento Mensual:
-            </span>
-            <div className="flex justify-end w-[120px]">
-              <span className="font-bold shrink-0 text-right text-celeste-kore pr-[26px]">
-                Q{mant.toLocaleString("en-US", { minimumFractionDigits: 2 })} /
-                mes
-              </span>
-            </div>
-          </div>
-        )}
-
-        <div className="flex justify-between items-center gap-2 py-1.5 border-t border-zinc-200 dark:border-zinc-800/80 pt-2 font-black text-sm sm:text-base text-celeste-kore">
-          <span className="min-w-0 truncate">Saldo Final:</span>
-          <div className="flex justify-end w-[120px]">
-            <span className="shrink-0 text-right pr-[26px]">
-              Q{restante.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -292,6 +419,10 @@ export default function ProyectoDetalle({
   const { effectiveRole } = useUserContext();
   const isDeveloper = effectiveRole === "proyectos";
   const [showRiskZone, setShowRiskZone] = useState(false);
+  const [qrHovered, setQrHovered] = useState(false);
+  const [editarHovered, setEditarHovered] = useState(false);
+  const [eliminarHovered, setEliminarHovered] = useState(false);
+  const [riskZoneHovered, setRiskZoneHovered] = useState(false);
   const [hoveredSegment, setHoveredSegment] = useState<{
     name: string;
     value: number;
@@ -344,7 +475,7 @@ export default function ProyectoDetalle({
   // Loading state
   if (loadingProyecto && !notFound) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4 pt-32 md:p-8 md:pt-24">
+      <div className="flex-1 flex items-center justify-center p-4 pt-4 md:p-8 md:pt-6">
         <div className="flex flex-col items-center gap-4 text-muted-foreground">
           <RefreshCw size={32} className="animate-spin text-celeste-kore" />
           <p className="text-sm font-bold uppercase tracking-widest">
@@ -358,7 +489,7 @@ export default function ProyectoDetalle({
   // Not found state
   if (notFound || !proyecto) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4 pt-32 md:p-8 md:pt-24">
+      <div className="flex-1 flex items-center justify-center p-4 pt-4 md:p-8 md:pt-6">
         <div className="text-center space-y-3">
           <p className="text-lg font-black text-foreground">
             Proyecto no encontrado
@@ -404,41 +535,100 @@ export default function ProyectoDetalle({
     const isDark =
       typeof window !== "undefined" &&
       document.documentElement.classList.contains("dark");
-    let timerInterval: ReturnType<typeof setInterval>;
+    const deleteDelaySeconds = 7;
+    const deleteDelayMs = deleteDelaySeconds * 1000;
+    let enableTimeout: ReturnType<typeof setTimeout>;
+    let counterInterval: ReturnType<typeof setInterval>;
     const result = await Swal.fire({
       title: "Eliminar Proyecto",
-      html: 'Esta acción no se puede deshacer.<br/><br/>El botón se habilitará en <b class="text-red-500 font-bold">7</b> segundos.',
+      html: `
+        <p style="margin:0;">Esta acción no se puede deshacer.</p>
+        <p style="margin:12px 0 4px;font-size:14px;color:${isDark ? "#a1a1aa" : "#52525b"};">
+          El botón se habilitará en
+          <strong id="swal-delete-counter" style="color:#B7494E;">${deleteDelaySeconds}</strong>
+          segundos.
+        </p>
+      `,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#ef4444",
       cancelButtonColor: isDark ? "#27272a" : "#71717a",
-      confirmButtonText: "Eliminar Proyecto (7)",
+      confirmButtonText: "Eliminar Proyecto",
       cancelButtonText: "Cancelar",
       background: isDark ? "#09090b" : "#ffffff",
       color: isDark ? "#ffffff" : "#000000",
       didOpen: () => {
-        Swal.disableButtons();
-        const b = Swal.getHtmlContainer()?.querySelector("b");
-        let secondsLeft = 7;
-        if (b) b.textContent = String(secondsLeft);
-        timerInterval = setInterval(() => {
+        const confirmBtn = Swal.getConfirmButton();
+        if (confirmBtn) {
+          confirmBtn.setAttribute("disabled", "");
+          confirmBtn.setAttribute("aria-disabled", "true");
+        }
+
+        const popup = Swal.getPopup();
+        const container = Swal.getContainer();
+        const counter = Swal.getHtmlContainer()?.querySelector(
+          "#swal-delete-counter",
+        ) as HTMLElement | null;
+
+        if (container) {
+          container.style.setProperty("backdrop-filter", "blur(12px)");
+          container.style.setProperty("-webkit-backdrop-filter", "blur(12px)");
+          container.style.background = "rgba(0,0,0,0.45)";
+        }
+
+        if (popup && !popup.querySelector("#swal-delete-footer")) {
+          const actions = popup.querySelector(".swal2-actions") as HTMLElement | null;
+          if (actions) {
+            actions.style.marginTop = "8px";
+            actions.style.marginBottom = "0";
+          }
+
+          const footer = document.createElement("div");
+          footer.id = "swal-delete-footer";
+          footer.style.cssText = "width:100%;padding:16px 24px 20px;margin-top:4px;box-sizing:border-box;";
+
+          const track = document.createElement("div");
+          track.id = "swal-delete-track";
+          track.style.cssText = `height:4px;border-radius:9999px;overflow:hidden;background:${
+            isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"
+          };`;
+
+          const progress = document.createElement("div");
+          progress.id = "swal-delete-progress";
+          progress.style.cssText =
+            "height:100%;width:0%;border-radius:9999px;background:#B7494E;";
+
+          track.appendChild(progress);
+          footer.appendChild(track);
+          popup.appendChild(footer);
+
+          requestAnimationFrame(() => {
+            progress.style.transition = `width ${deleteDelayMs}ms linear`;
+            progress.style.width = "100%";
+          });
+        }
+
+        let secondsLeft = deleteDelaySeconds;
+        counterInterval = setInterval(() => {
           secondsLeft--;
-          if (b) b.textContent = String(secondsLeft);
-          const confirmBtn = Swal.getConfirmButton();
-          if (confirmBtn) {
-            confirmBtn.textContent = `Eliminar Proyecto (${secondsLeft})`;
+          if (counter) {
+            counter.textContent = String(Math.max(secondsLeft, 0));
           }
           if (secondsLeft <= 0) {
-            clearInterval(timerInterval);
-            Swal.enableButtons();
-            if (confirmBtn) {
-              confirmBtn.textContent = "Eliminar Proyecto";
-            }
+            clearInterval(counterInterval);
           }
         }, 1000);
+
+        enableTimeout = setTimeout(() => {
+          if (confirmBtn) {
+            confirmBtn.removeAttribute("disabled");
+            confirmBtn.setAttribute("aria-disabled", "false");
+          }
+        }, deleteDelayMs);
       },
       willClose: () => {
-        clearInterval(timerInterval);
+        clearTimeout(enableTimeout);
+        clearInterval(counterInterval);
       },
     });
 
@@ -495,270 +685,321 @@ export default function ProyectoDetalle({
   ].filter((d) => d.value > 0);
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 px-2 pt-32 pb-8 md:px-4 md:pt-28">
-      {/* Dynamic Browser Tab Title */}
+    <div className="mx-auto w-full max-w-none px-0 pb-8 pt-4 lg:w-[95%] md:px-4 md:pt-6">
       <title>{`Detalle de Proyecto: ${proyecto.nombre} | KOREapp`}</title>
 
-      {/* HEADER SECTION */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-4xl font-black tracking-tight mt-0.5 sm:mt-1 leading-none uppercase">
-            DETALLE DEL <br className="hidden sm:block" />
-            <span className="text-celeste-kore">PROYECTO</span>
-          </h1>
-        </div>
-
-        <div className="flex items-stretch gap-2 w-full sm:w-auto">
-          {!isDeveloper && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(getProyectoQrPath(proyecto));
-                }}
-                className="flex-1 sm:flex-none flex items-center justify-center px-2 py-2.5 sm:px-6 sm:py-4 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-black dark:text-white transition-all font-black text-[10px] sm:text-sm whitespace-nowrap cursor-pointer uppercase"
-              >
-                VER QR
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  router.push(getProyectoEditarPath(proyecto));
-                }}
-                className="flex-1 sm:flex-none flex items-center justify-center px-2 py-2.5 sm:px-6 sm:py-4 rounded-xl bg-celeste-kore text-black hover:opacity-90 transition-all font-black text-[10px] sm:text-sm whitespace-nowrap cursor-pointer uppercase"
-              >
-                EDITAR
-              </button>
-            </>
+      <div className={DETALLE_PANEL_CLASS}>
+        <div
+          className={cn(
+            DETALLE_SECTION_PAD,
+            "flex flex-col gap-4 border-b border-zinc-200/50 dark:border-zinc-700/50 sm:flex-row sm:items-start sm:justify-between",
           )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-[55%_1fr] gap-6 items-start">
-        {/* Left Column */}
-        <div className="space-y-6">
-          {/* Info General */}
-          <div className="rounded-2xl border border-celeste-kore/55 dark:border-white/10 bg-gradient-to-br from-card/80 to-card/40 backdrop-blur-xl shadow-none dark:shadow-2xl dark:shadow-black/20 p-5 sm:p-6 flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base sm:text-2xl font-black tracking-tight text-zinc-950 dark:text-zinc-50">
-                {proyecto.nombre}
-              </h2>
-              {proyecto.fecha_entrega && (
-                <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1.5">
-                  Entrega:{" "}
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {formatDate(proyecto.fecha_entrega)}
-                  </span>
-                </p>
-              )}
-            </div>
-            <div className="flex flex-col items-end gap-1.5 shrink-0">
-              <code className="text-[10px] sm:text-xs font-mono font-bold text-celeste-kore bg-celeste-kore/10 px-2.5 py-1 rounded-lg border border-celeste-kore/20">
+        >
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <code className="rounded-md bg-celeste-kore/10 px-2 py-0.5 font-mono text-[11px] font-bold text-celeste-kore">
                 {getProyectoCode(proyecto.id)}
               </code>
               <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded text-[8px] sm:text-[10px] font-black uppercase tracking-wider border ${getEstadoProyectoBadgeClass(proyecto.estado)}`}
+                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${getEstadoProyectoBadgeClass(proyecto.estado)}`}
               >
                 {normalizeEstadoProyecto(proyecto.estado)}
               </span>
             </div>
+            <h1 className="text-xl font-black tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-2xl">
+              {proyecto.nombre}
+            </h1>
+            {proyecto.fecha_entrega ? (
+              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                Entrega {formatDate(proyecto.fecha_entrega)}
+              </p>
+            ) : null}
           </div>
 
-          {/* Info Cliente */}
-          <div className="rounded-2xl border border-celeste-kore/55 dark:border-white/10 bg-gradient-to-br from-card/80 to-card/40 backdrop-blur-xl shadow-none dark:shadow-2xl dark:shadow-black/20 p-5 sm:p-6 space-y-2.5">
-            <h3 className="text-[10px] sm:text-xs font-black text-celeste-kore uppercase tracking-widest border-b border-zinc-200 dark:border-zinc-800/80 pb-1.5">
-              Información del Cliente
-            </h3>
-            <div className="grid grid-cols-1 gap-2 text-xs sm:text-sm">
-              <p>
-                <span className="text-zinc-500 dark:text-zinc-400">
-                  Nombre:
-                </span>{" "}
-                <span className="font-bold text-zinc-950 dark:text-zinc-50">
-                  {proyecto.cliente_nombre || "N/A"}
-                </span>
-              </p>
-              {proyecto.cliente_nit && (
-                <p>
-                  <span className="text-zinc-500 dark:text-zinc-400">NIT:</span>{" "}
-                  <span className="font-bold text-zinc-950 dark:text-zinc-50">
-                    {proyecto.cliente_nit}
-                  </span>
-                </p>
-              )}
-              {proyecto.cliente_telefono && (
-                <p className="flex items-center gap-1.5">
-                  <span className="text-zinc-500 dark:text-zinc-400">
-                    Teléfono:
-                  </span>
-                  <a
-                    href={`https://wa.me/${formatWhatsAppLink(proyecto.cliente_telefono)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-bold text-celeste-kore hover:underline flex items-center gap-1"
-                  >
-                    {formatPhoneDisplay(proyecto.cliente_telefono)}
-                  </a>
-                </p>
-              )}
-              {proyecto.cliente_correo && (
-                <p>
-                  <span className="text-zinc-500 dark:text-zinc-400">
-                    Correo:
-                  </span>{" "}
-                  <span className="font-bold text-zinc-950 dark:text-zinc-50 break-all">
-                    {proyecto.cliente_correo}
-                  </span>
-                </p>
-              )}
+          {!isDeveloper ? (
+            <div className="flex w-full shrink-0 gap-2 sm:w-auto">
+              <RippleButton
+                type="button"
+                rippleColor={DETALLE_RIPPLE_COLOR}
+                onClick={() => router.push(getProyectoQrPath(proyecto))}
+                onMouseEnter={() => setQrHovered(true)}
+                onMouseLeave={() => setQrHovered(false)}
+                className={cn(DETALLE_RIPPLE_BTN_CLASS, "min-w-0 flex-1 sm:flex-none")}
+              >
+                Ver QR
+                <MorphIcon
+                  icon={qrHovered ? ScanLine : QrCode}
+                  size={14}
+                  strokeWidth={2}
+                  spring="snappy"
+                  className="text-current"
+                />
+              </RippleButton>
+              <RippleButton
+                type="button"
+                rippleColor={DETALLE_RIPPLE_COLOR}
+                onClick={() => router.push(getProyectoEditarPath(proyecto))}
+                onMouseEnter={() => setEditarHovered(true)}
+                onMouseLeave={() => setEditarHovered(false)}
+                className={cn(DETALLE_RIPPLE_BTN_CLASS, "min-w-0 flex-1 sm:flex-none")}
+              >
+                Editar
+                <MorphIcon
+                  icon={editarHovered ? PenLine : Pencil}
+                  size={14}
+                  strokeWidth={2}
+                  spring="snappy"
+                  className="text-current"
+                />
+              </RippleButton>
             </div>
-          </div>
+          ) : null}
         </div>
 
-        {/* Right Column (Finanzas & Dona) */}
-        <div className="rounded-2xl border border-celeste-kore/55 dark:border-white/10 bg-gradient-to-br from-card/80 to-card/40 backdrop-blur-xl shadow-none dark:shadow-2xl dark:shadow-black/20 p-5 sm:p-6 space-y-3">
-          <h3 className="text-[10px] sm:text-xs font-black text-celeste-kore uppercase tracking-widest border-b border-zinc-200 dark:border-zinc-800/80 pb-1.5">
-            Distribución Financiera
-          </h3>
+        <div className="flex flex-col border-b border-zinc-200/50 sm:flex-row dark:border-zinc-700/50">
+          <div className="grid w-full shrink-0 grid-cols-2 gap-px bg-zinc-200/50 dark:bg-zinc-700/50 sm:w-[40%]">
+            <div className="bg-zinc-50/80 px-4 py-3 dark:bg-zinc-800/60 sm:px-5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                Valor total
+              </p>
+              <p className="mt-0.5 text-lg font-black tabular-nums text-zinc-950 dark:text-zinc-50">
+                Q{precio.toLocaleString()}
+              </p>
+            </div>
+            <div className="bg-zinc-50/80 px-4 py-3 dark:bg-zinc-800/60 sm:px-5">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                Saldo final
+              </p>
+              <p className="mt-0.5 text-lg font-black tabular-nums text-celeste-kore">
+                Q{restante.toLocaleString()}
+              </p>
+            </div>
+            {mant > 0 ? (
+              <div className="col-span-2 bg-zinc-50/80 px-4 py-2.5 dark:bg-zinc-800/60 sm:px-5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                  Mantenimiento
+                </p>
+                <p className="mt-0.5 text-base font-black tabular-nums text-teal-600 dark:text-teal-400">
+                  Q{mant.toLocaleString()}
+                  <span className="text-xs font-semibold text-zinc-500">/mes</span>
+                </p>
+              </div>
+            ) : null}
+          </div>
 
-          {donutData.length > 0 ? (
-            <div className="w-full h-[180px] sm:h-[220px] flex items-center justify-center relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={donutData}
-                    innerRadius="65%"
-                    outerRadius="85%"
-                    paddingAngle={4}
-                    cornerRadius={6}
-                    dataKey="value"
-                    stroke="none"
-                    onMouseEnter={(_: unknown, index: number) =>
-                      setHoveredSegment(donutData[index])
-                    }
-                    onMouseLeave={() => setHoveredSegment(null)}
-                  >
-                    {donutData.map((entry, index) => (
-                      <Cell key={`donut-cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute flex flex-col items-center justify-center text-center">
-                <span className="text-[9px] sm:text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-black">
-                  {hoveredSegment ? hoveredSegment.name : "Valor Total"}
-                </span>
-                <span
-                  className="text-sm sm:text-lg font-black text-zinc-950 dark:text-zinc-50"
-                  style={{
-                    color: hoveredSegment ? hoveredSegment.color : undefined,
-                  }}
-                >
-                  Q
-                  {hoveredSegment
-                    ? hoveredSegment.value.toLocaleString()
-                    : precio.toLocaleString()}
-                </span>
+          <div className="flex w-full min-w-0 flex-col justify-center border-t border-zinc-200/50 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-700/50 dark:bg-zinc-800/60 sm:w-[60%] sm:border-t-0 sm:border-l sm:px-5">
+            <div className="grid w-full grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5 sm:gap-x-3">
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-zinc-500">
+                  Cliente
+                </p>
+                <p className="truncate text-[11px] font-semibold text-zinc-950 dark:text-zinc-50">
+                  {proyecto.cliente_nombre || "N/A"}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-zinc-500">NIT</p>
+                <p className="truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-200">
+                  {proyecto.cliente_nit || "—"}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-zinc-500">Teléfono</p>
+                <p className="truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-200">
+                  {proyecto.cliente_telefono ? (
+                    <a
+                      href={`https://wa.me/${formatWhatsAppLink(proyecto.cliente_telefono)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-celeste-kore hover:underline"
+                    >
+                      {formatPhoneDisplay(proyecto.cliente_telefono)}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </p>
+              </div>
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <p className="text-[9px] font-medium uppercase tracking-wide text-zinc-500">Correo</p>
+                <p className="truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-200">
+                  {proyecto.cliente_correo || "—"}
+                </p>
               </div>
             </div>
-          ) : (
-            <div className="text-center py-6 text-zinc-500 dark:text-zinc-400 text-xs">
-              No hay datos financieros.
-            </div>
-          )}
-
-          {donutData.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 px-1 text-[9px] sm:text-[10px] uppercase font-black text-zinc-500 dark:text-zinc-400">
-              {donutData.map((item, idx) => (
-                <div
-                  key={`legend-${idx}`}
-                  className="flex items-center gap-1.5"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span>{item.name}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {(() => {
-            const activeDeds = (proyecto.deducciones || []).filter(
-              (d: DeduccionItemConUsuario) => (Number(d.porcentaje) || 0) > 0,
-            );
-            const totalPct = activeDeds.reduce(
-              (acc: number, d: DeduccionItemConUsuario) =>
-                acc + (Number(d.porcentaje) || 0),
-              0,
-            );
-            if (activeDeds.length === 0) return null;
-
-            return (
-              <DetailDedListWithToggle
-                deds={activeDeds}
-                totalPct={totalPct}
-                precio={precio}
-                mant={mant}
-                restante={restante}
-              />
-            );
-          })()}
+          </div>
         </div>
-      </div>
 
-      {/* ZONA DE RIESGO ACORDEON */}
-      {!isDeveloper && (
-        <div className="rounded-2xl border border-red-500/30 dark:border-red-950/40 bg-red-500/5 backdrop-blur-xl overflow-hidden mt-6">
-          <button
-            type="button"
-            onClick={() => setShowRiskZone(!showRiskZone)}
-            className="w-full flex items-center justify-between p-4 sm:p-5 text-left text-red-500 hover:bg-red-500/10 dark:hover:bg-red-950/20 transition-all duration-200 cursor-pointer font-black text-xs sm:text-sm uppercase tracking-widest"
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span>Zona de Riesgo</span>
-            </div>
-            <ChevronDown
-              size={16}
-              className={`transition-transform duration-200 text-red-500 ${
-                showRiskZone ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {showRiskZone && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.2, ease: "easeInOut" }}
-              >
-                <div className="p-4 sm:p-6 border-t border-red-500/20 dark:border-red-950/20 bg-red-500/[0.02] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div>
-                    <h4 className="text-xs font-black text-foreground uppercase">
-                      Eliminar este proyecto
-                    </h4>
-                    <p className="text-[10px] text-muted-foreground mt-1 font-bold uppercase tracking-wide">
-                      Una vez que elimines un proyecto, no podrás recuperar sus
-                      datos ni la distribución financiera asignada.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleDeleteProyecto}
-                    className="w-full sm:w-auto flex items-center justify-center px-6 py-3.5 rounded-xl border border-red-600 text-red-600 hover:bg-red-600/10 bg-transparent transition-all font-black text-xs uppercase tracking-widest whitespace-nowrap cursor-pointer active:scale-95"
-                  >
-                    ELIMINAR
-                  </button>
-                </div>
-              </motion.div>
+        <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-200/50 dark:lg:divide-zinc-700/50">
+          <div
+            className={cn(
+              DETALLE_SECTION_PAD,
+              "border-b border-zinc-200/50 dark:border-zinc-700/50 lg:border-b-0",
             )}
-          </AnimatePresence>
+          >
+            <DetalleSectionTitle>Distribución financiera</DetalleSectionTitle>
+
+            {donutData.length > 0 ? (
+              <div className="relative mt-4 flex h-40 items-center justify-center sm:h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      innerRadius="62%"
+                      outerRadius="82%"
+                      paddingAngle={3}
+                      cornerRadius={5}
+                      dataKey="value"
+                      stroke="none"
+                      onMouseEnter={(_: unknown, index: number) =>
+                        setHoveredSegment(donutData[index])
+                      }
+                      onMouseLeave={() => setHoveredSegment(null)}
+                    >
+                      {donutData.map((entry, index) => (
+                        <Cell key={`donut-cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute flex flex-col items-center text-center">
+                  <span className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                    {hoveredSegment ? hoveredSegment.name : "Total"}
+                  </span>
+                  <span
+                    className="text-base font-black tabular-nums sm:text-lg"
+                    style={{
+                      color: hoveredSegment ? hoveredSegment.color : undefined,
+                    }}
+                  >
+                    Q
+                    {hoveredSegment
+                      ? hoveredSegment.value.toLocaleString()
+                      : precio.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-4 py-6 text-center text-sm text-zinc-500">
+                Sin datos financieros.
+              </p>
+            )}
+
+            {donutData.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+                {donutData.map((item, idx) => (
+                  <span key={`legend-${idx}`} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    {item.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {(() => {
+              const activeDeds = (proyecto.deducciones || []).filter(
+                (d: DeduccionItemConUsuario) => (Number(d.porcentaje) || 0) > 0,
+              );
+              const totalPct = activeDeds.reduce(
+                (acc: number, d: DeduccionItemConUsuario) =>
+                  acc + (Number(d.porcentaje) || 0),
+                0,
+              );
+              if (activeDeds.length === 0) return null;
+
+              return (
+                <DetailDedListWithToggle
+                  deds={activeDeds}
+                  totalPct={totalPct}
+                  precio={precio}
+                />
+              );
+            })()}
+          </div>
+
+          <MantenimientosPagadosSection
+            proyecto={proyecto}
+            isDeveloper={isDeveloper}
+            mant={mant}
+          />
         </div>
-      )}
+
+        {!isDeveloper ? (
+          <div className="border-t border-zinc-200/50 dark:border-zinc-700/50">
+            <button
+              type="button"
+              onClick={() => setShowRiskZone(!showRiskZone)}
+              onMouseEnter={() => setRiskZoneHovered(true)}
+              onMouseLeave={() => setRiskZoneHovered(false)}
+              className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left transition-opacity hover:opacity-80 sm:px-6"
+            >
+              <span className="inline-flex items-center gap-2">
+                <MorphIcon
+                  icon={riskZoneHovered ? AlertTriangle : ShieldAlert}
+                  size={14}
+                  strokeWidth={2}
+                  spring="snappy"
+                  className="text-celeste-kore"
+                />
+                <h2 className="text-[11px] font-bold uppercase tracking-wider text-celeste-kore">
+                  Zona de riesgo
+                </h2>
+              </span>
+              <ChevronDown
+                size={16}
+                strokeWidth={2.5}
+                className={cn(
+                  "shrink-0 text-celeste-kore transition-transform duration-200",
+                  showRiskZone && "rotate-180",
+                )}
+              />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {showRiskZone ? (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: "easeInOut" }}
+                  className="overflow-hidden"
+                >
+                  <div className="flex flex-col items-start justify-between gap-4 border-t border-zinc-200/50 px-5 pb-5 pt-4 dark:border-zinc-700/50 sm:flex-row sm:items-center sm:px-6 sm:pb-6">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-celeste-kore">
+                        Eliminar este proyecto
+                      </p>
+                      <p className="mt-1 text-xs text-celeste-kore/80">
+                        No podrás recuperar los datos ni la distribución financiera.
+                      </p>
+                    </div>
+                    <RippleButton
+                      type="button"
+                      rippleColor="#e8878c"
+                      onClick={handleDeleteProyecto}
+                      onMouseEnter={() => setEliminarHovered(true)}
+                      onMouseLeave={() => setEliminarHovered(false)}
+                      className="ripple-button-md w-full shrink-0 gap-2 border-celeste-kore/70 bg-celeste-kore/10 py-2.5 font-bold leading-none text-[#f0a8ab] hover:border-celeste-kore hover:bg-celeste-kore/20 hover:text-[#f8c4c7] sm:w-auto"
+                    >
+                      Eliminar
+                      <MorphIcon
+                        icon={eliminarHovered ? Trash : Trash2}
+                        size={16}
+                        strokeWidth={2}
+                        spring="snappy"
+                        className="text-current"
+                      />
+                    </RippleButton>
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

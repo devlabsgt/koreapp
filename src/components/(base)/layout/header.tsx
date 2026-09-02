@@ -135,7 +135,7 @@ export default function Header() {
 
       {user && !isRoot && (
         <div
-          className="relative w-full border-b border-border/20 bg-transparent px-6 py-2 md:hidden"
+          className="relative w-full border-b border-zinc-200 bg-transparent px-6 py-2 dark:border-zinc-700/80 md:hidden"
           onMouseEnter={() => setBreadcrumbHovered(true)}
           onMouseLeave={() => setBreadcrumbHovered(false)}
         >

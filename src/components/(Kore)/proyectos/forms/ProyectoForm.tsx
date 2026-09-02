@@ -38,7 +38,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Briefcase,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -48,6 +47,13 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
+import {
+  Briefcase,
+  BriefcaseBusiness,
+  ArrowRight,
+  ChevronRight as ChevronRightLucide,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -66,6 +72,9 @@ interface ProyectoFormProps {
 }
 
 // ── Small shared components ──────────────────────────────────────────────────
+
+const PROYECTO_FORM_SHELL_CLASS =
+  "relative flex w-full flex-col gap-6 overflow-visible rounded-3xl border border-zinc-200/30 bg-transparent p-4 shadow-none backdrop-blur-xl dark:border-zinc-700/30 sm:p-6 lg:p-8";
 
 const Label = ({
   className,
@@ -530,6 +539,8 @@ export default function ProyectoForm({
 
   // Estado del formulario de "agregar deducción"
   const [step, setStep] = useState<1 | 2>(1);
+  const [headerHovered, setHeaderHovered] = useState(false);
+  const [siguienteHovered, setSiguienteHovered] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
   const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
@@ -874,7 +885,7 @@ export default function ProyectoForm({
   // ── Early returns — after ALL hooks ──
   if (loadingProyecto) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4 pt-32 md:p-8 md:pt-24">
+      <div className="flex-1 flex items-center justify-center p-4 pt-4 md:p-8 md:pt-6">
         <div className="flex flex-col items-center gap-4 text-muted-foreground">
           <RefreshCw size={32} className="animate-spin text-celeste-kore" />
           <p className="text-sm font-bold uppercase tracking-widest">
@@ -887,7 +898,7 @@ export default function ProyectoForm({
 
   if (notFound) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4 pt-32 md:p-8 md:pt-24">
+      <div className="flex-1 flex items-center justify-center p-4 pt-4 md:p-8 md:pt-6">
         <div className="text-center space-y-3">
           <p className="text-lg font-black text-foreground">
             Proyecto no encontrado
@@ -929,7 +940,7 @@ export default function ProyectoForm({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="w-full max-w-5xl mx-auto flex flex-col gap-6 text-foreground px-2 pt-32 pb-8 md:px-4 md:pt-28 relative mt-4 md:mt-8"
+      className="relative mx-auto flex w-full flex-col gap-6 px-0 pb-8 pt-4 text-foreground lg:w-[95%] md:pt-6"
     >
       <title>
         {isEditing
@@ -941,12 +952,22 @@ export default function ProyectoForm({
       <div className="absolute top-[-10%] left-[-5%] w-[40%] h-[40%] bg-celeste-kore/10 rounded-full blur-[120px] pointer-events-none -z-10 animate-pulse" />
 
       {/* CARD WRAPPER CONTAINING HEADER AND FORM */}
-      <div className="w-full max-w-5xl mx-auto overflow-visible relative rounded-3xl border border-zinc-200 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/40 backdrop-blur-xl shadow-xl dark:shadow-2xl dark:shadow-black/60 p-4 sm:p-6 flex flex-col gap-6">
+      <div className={PROYECTO_FORM_SHELL_CLASS}>
         {/* Header bar */}
-        <div className="flex flex-col gap-4 border-b border-border/40 pb-6 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-celeste-kore/10 flex items-center justify-center border border-celeste-kore/20 shrink-0">
-              <Briefcase size={22} className="text-celeste-kore" />
+        <div className="flex shrink-0 flex-col gap-4 border-b border-border/40 pb-6">
+          <div
+            className="flex items-center gap-3"
+            onMouseEnter={() => setHeaderHovered(true)}
+            onMouseLeave={() => setHeaderHovered(false)}
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-celeste-kore/20 bg-celeste-kore/10">
+              <MorphIcon
+                icon={headerHovered ? BriefcaseBusiness : Briefcase}
+                size={22}
+                strokeWidth={2}
+                spring="snappy"
+                className="text-celeste-kore"
+              />
             </div>
             <div>
               <h2 className="text-[9px] sm:text-xs font-black uppercase tracking-widest text-primary/80">
@@ -962,7 +983,24 @@ export default function ProyectoForm({
 
         {/* Form body */}
         <form id="proyecto-form" onSubmit={handleSubmit(onSubmit, onInvalid)}>
-          <div className={cn("space-y-8", step === 1 ? "block" : "hidden")}>
+          <div
+            className={cn(
+              "max-lg:grid max-lg:[grid-template-areas:'stack']",
+              !isDeveloper &&
+                "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-8 xl:gap-10",
+            )}
+          >
+          <div
+            className={cn(
+              "space-y-8 lg:min-w-0",
+              "max-lg:[grid-area:stack] max-lg:transition-opacity max-lg:duration-300 max-lg:ease-in-out",
+              step === 1
+                ? "max-lg:z-10 max-lg:opacity-100"
+                : "max-lg:pointer-events-none max-lg:z-0 max-lg:opacity-0",
+              "lg:pointer-events-auto lg:z-auto lg:opacity-100",
+            )}
+            aria-hidden={step !== 1}
+          >
             {/* ── Información General ── */}
             <div className="space-y-4">
               <h4 className="text-xs font-black text-celeste-kore uppercase tracking-widest border-b border-border/50 pb-2">
@@ -1218,7 +1256,7 @@ export default function ProyectoForm({
                 </h4>
 
                 {/* Precio + Fecha + Vendedor + Desarrollador */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="precio">Precio Total (Q) *</Label>
                     <Input
@@ -1249,7 +1287,7 @@ export default function ProyectoForm({
                       <button
                         type="button"
                         onClick={() => setShowEntregaPicker(!showEntregaPicker)}
-                        className="w-full h-10 px-3 py-2 text-sm text-left bg-background/50 border border-input rounded-xl font-medium text-foreground hover:bg-muted/30 transition-colors flex items-center justify-between cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/50"
+                        className="flex h-10 w-full cursor-pointer items-center justify-between rounded-xl border border-input bg-background/50 px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/50"
                       >
                         <span>
                           {watchFechaEntrega
@@ -1406,7 +1444,7 @@ export default function ProyectoForm({
                         onClick={() =>
                           setShowMonthYearPicker(!showMonthYearPicker)
                         }
-                        className="w-full h-10 px-3 py-2 text-sm text-left bg-background/50 border border-input rounded-xl font-medium text-foreground hover:bg-muted/30 transition-colors flex items-center justify-between cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/50"
+                        className="flex h-10 w-full cursor-pointer items-center justify-between rounded-xl border border-input bg-background/50 px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/50"
                       >
                         <span>{getFechaCobroDisplay(watchFechaCobro)}</span>
                         <ChevronDown
@@ -1526,7 +1564,17 @@ export default function ProyectoForm({
           </div>
 
           {/* ======================= PASO 2 ======================= */}
-          <div className={cn("space-y-8", step === 2 ? "block" : "hidden")}>
+          <div
+            className={cn(
+              "space-y-8 lg:min-w-0",
+              "max-lg:[grid-area:stack] max-lg:transition-opacity max-lg:duration-300 max-lg:ease-in-out",
+              step === 2
+                ? "max-lg:z-10 max-lg:opacity-100"
+                : "max-lg:pointer-events-none max-lg:z-0 max-lg:opacity-0",
+              "lg:pointer-events-auto lg:z-auto lg:opacity-100",
+            )}
+            aria-hidden={step !== 2}
+          >
             {!isDeveloper && (
               <div className="space-y-6">
                 {/* ── Sección Deducciones ── */}
@@ -1829,43 +1877,75 @@ export default function ProyectoForm({
               </div>
             )}
           </div>
+          </div>
         </form>
 
-        {/* Form Footer Buttons */}
-        <div className="flex gap-3 pt-6 border-t border-border/40 justify-end mt-8 flex-nowrap">
-          {step === 2 && (
+        {/* Form Footer */}
+        <div className="mt-6 flex items-center justify-between gap-3 border-t border-border/40 pt-4 lg:justify-end">
+          <div className="flex items-center gap-1.5 lg:hidden">
+            {([1, 2] as const).map((formStep, index) => (
+              <div key={formStep} className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStep(formStep)}
+                  aria-label={`Paso ${formStep}`}
+                  aria-current={step === formStep ? "step" : undefined}
+                  className={cn(
+                    "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 text-[11px] font-black transition-colors",
+                    step === formStep
+                      ? "border-celeste-kore bg-celeste-kore text-white"
+                      : "border-celeste-kore/40 bg-transparent text-celeste-kore hover:border-celeste-kore hover:bg-celeste-kore/10",
+                  )}
+                >
+                  {formStep}
+                </button>
+                {index === 0 ? (
+                  <span
+                    className={cn(
+                      "h-0.5 w-6 rounded-full transition-colors",
+                      step === 2 ? "bg-celeste-kore" : "bg-celeste-kore/25",
+                    )}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          {step === 1 && !isDeveloper ? (
             <button
               type="button"
-              onClick={() => setStep(1)}
-              className="px-4 py-2.5 rounded-xl border border-celeste-kore bg-transparent text-celeste-kore hover:bg-celeste-kore/10 transition-colors text-[11px] font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => setStep(2)}
+              onMouseEnter={() => setSiguienteHovered(true)}
+              onMouseLeave={() => setSiguienteHovered(false)}
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-celeste-kore bg-transparent px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-celeste-kore transition-colors hover:bg-celeste-kore/10 lg:hidden"
             >
-              Anterior
+              Siguiente
+              <MorphIcon
+                icon={siguienteHovered ? ArrowRight : ChevronRightLucide}
+                size={14}
+                strokeWidth={2}
+                spring="snappy"
+                className="text-current"
+              />
             </button>
-          )}
-          {(step === 2 || isDeveloper) && (
-            <button
-              form="proyecto-form"
-              type="submit"
-              disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-xl border border-celeste-kore bg-transparent text-celeste-kore hover:bg-celeste-kore/10 transition-colors text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
+          ) : null}
+
+          <button
+            form="proyecto-form"
+            type="submit"
+            disabled={isSubmitting}
+            className={cn(
+              "flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-celeste-kore bg-transparent px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-celeste-kore transition-colors hover:bg-celeste-kore/10 disabled:opacity-50",
+              step === 1 && !isDeveloper ? "hidden lg:flex" : "flex",
+            )}
+          >
+              {isEditing ? "Guardar" : "Crear"}
               {isSubmitting ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <Save size={14} />
               )}
-              {isEditing ? "Guardar" : "Crear"}
             </button>
-          )}
-          {step === 1 && !isDeveloper && (
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="px-6 py-2.5 rounded-xl border border-celeste-kore bg-transparent text-celeste-kore hover:bg-celeste-kore/10 transition-colors text-[11px] font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Siguiente
-            </button>
-          )}
         </div>
       </div>
 

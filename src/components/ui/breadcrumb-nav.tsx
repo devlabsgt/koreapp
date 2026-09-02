@@ -167,7 +167,7 @@ export function BreadcrumbNav({ className }: { className?: string }) {
                   }}
                   className="flex shrink-0 items-center gap-0.5 whitespace-nowrap md:gap-1"
                 >
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/40 md:size-5" />
+                  <ChevronRight className="size-4 shrink-0 text-zinc-400/35 dark:text-zinc-500/45 md:size-5 md:text-muted-foreground/40" />
                   <Link
                     href={item.href}
                     className={`truncate capitalize transition-colors hover:text-foreground ${

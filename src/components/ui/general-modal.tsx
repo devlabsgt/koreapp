@@ -109,7 +109,7 @@ export function ModalShell({
             <div
               className="hidden sm:block absolute inset-0 rounded-3xl pointer-events-none opacity-0 sm:opacity-100 transition-opacity"
               style={{
-                background: `radial-gradient(400px circle at ${mousePos.x}px ${mousePos.y}px, #9E7AFF, #FE8BBB, transparent 40%)`,
+                background: `radial-gradient(400px circle at ${mousePos.x}px ${mousePos.y}px, #B7494E, #f0a8ab, transparent 40%)`,
               }}
             />
 
@@ -117,11 +117,11 @@ export function ModalShell({
             <div className={cn("relative flex flex-col flex-1 overflow-hidden bg-zinc-100 dark:bg-zinc-800", !fullScreen && "sm:rounded-[22px]")}>
               
               {/* Header */}
-              <div className="flex items-start justify-between px-6 pt-6 pb-4 pt-safe shrink-0 bg-zinc-100 dark:bg-zinc-800">
-                <div className="flex flex-col gap-1 pr-4">
-                  <h2 className="text-xl font-black text-foreground">{title}</h2>
+              <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-4 pt-safe">
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-base font-black text-foreground sm:text-lg">{title}</h2>
                   {subtitle && (
-                    <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                    <p className="truncate text-[10px] uppercase tracking-wider text-muted-foreground">
                       {subtitle}
                     </p>
                   )}
@@ -129,15 +129,15 @@ export function ModalShell({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-3 -mr-3 -mt-3 rounded-full text-celeste-kore hover:bg-celeste-kore/10 transition-colors cursor-pointer"
+                  className="-mr-1 shrink-0 cursor-pointer rounded-full p-2 text-celeste-kore transition-colors hover:bg-celeste-kore/10"
                   aria-label="Cerrar modal"
                 >
-                  <X size={24} strokeWidth={2.5} />
+                  <X size={20} strokeWidth={2.5} />
                 </button>
               </div>
 
               {/* Body */}
-              <div className="flex-1 overflow-y-auto px-6 py-4 bg-zinc-100 dark:bg-zinc-900 custom-scrollbar">
+              <div className="custom-scrollbar flex-1 overflow-y-auto bg-zinc-100 px-5 py-2 dark:bg-zinc-800">
                 {children}
               </div>
 
@@ -232,7 +232,7 @@ ModalSelect.displayName = "ModalSelect";
 
 export function ModalFooter({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("px-6 py-5 pb-safe bg-zinc-100 dark:bg-zinc-800 flex justify-center items-center border-t border-border/10", className)}>
+    <div className={cn("flex items-center justify-center px-5 py-3 pb-safe", className)}>
       {children}
     </div>
   );
